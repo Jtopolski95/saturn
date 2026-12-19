@@ -1,11 +1,11 @@
-"""Drop-in client for the Local Brain gateway. Standard library only, so any project can copy it.
+"""Drop-in client for the Hephaestus gateway. Standard library only, so any project can copy it.
 
-    from brain_client import BrainClient
-    brain = BrainClient("diana")              # key read from %USERPROFILE%\\LocalAI\\keys\\diana.key
-    r = brain.ask("How do I purify water without power?")
+    from hephaestus_client import HephaestusClient
+    heph = HephaestusClient("diana")              # key read from %USERPROFILE%\\Hephaestus\\keys\\diana.key
+    r = heph.ask("How do I purify water without power?")
     print(r["answer"]); print(r["sources"])
 
-Settings (all optional): BRAIN_URL (default http://127.0.0.1:8800), BRAIN_KEY, LOCALAI_HOME.
+Settings (all optional): HEPHAESTUS_URL (default http://127.0.0.1:8800), HEPHAESTUS_KEY, HEPHAESTUS_HOME.
 """
 from __future__ import annotations
 
@@ -16,19 +16,19 @@ import urllib.request
 from pathlib import Path
 
 
-class BrainError(RuntimeError):
+class HephaestusError(RuntimeError):
     pass
 
 
-class BrainClient:
+class HephaestusClient:
     def __init__(self, project: str, url: str | None = None, key: str | None = None, timeout: int = 900):
         self.project = project
-        self.url = (url or os.environ.get("BRAIN_URL", "http://127.0.0.1:8800")).rstrip("/")
+        self.url = (url or os.environ.get("HEPHAESTUS_URL", "http://127.0.0.1:8800")).rstrip("/")
         self.timeout = timeout
-        self.key = key or os.environ.get("BRAIN_KEY") or self._read_key()
+        self.key = key or os.environ.get("HEPHAESTUS_KEY") or self._read_key()
 
     def _read_key(self) -> str:
-        home = Path(os.environ.get("LOCALAI_HOME", Path.home() / "LocalAI"))
+        home = Path(os.environ.get("HEPHAESTUS_HOME", Path.home() / "Hephaestus"))
         f = home / "keys" / f"{self.project}.key"
         return f.read_text(encoding="utf-8").strip() if f.exists() else ""
 
@@ -37,16 +37,16 @@ class BrainClient:
             f"{self.url}/v1/{self.project}/{path}",
             method=method,
             data=json.dumps(body).encode() if body is not None else None,
-            headers={"Content-Type": "application/json", "X-Brain-Key": self.key},
+            headers={"Content-Type": "application/json", "X-Hephaestus-Key": self.key},
         )
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "ignore")
-            raise BrainError(f"Brain refused ({e.code}): {detail}") from None
+            raise HephaestusError(f"Hephaestus refused ({e.code}): {detail}") from None
         except urllib.error.URLError as e:
-            raise BrainError(f"Brain not running at {self.url} ({e.reason}). Run Start-LocalBrain.") from None
+            raise HephaestusError(f"Hephaestus not running at {self.url} ({e.reason}). Run Start-Hephaestus.") from None
 
     def ask(self, question: str, sources: list[str] | None = None, use_library: bool = True) -> dict:
         """Answer from the project's permitted sources. Returns answer, numbered sources, timing."""
@@ -63,9 +63,9 @@ class BrainClient:
 if __name__ == "__main__":
     import sys
     if len(sys.argv) < 3:
-        print('usage: python brain_client.py <project> "question"')
+        print('usage: python hephaestus_client.py <project> "question"')
         raise SystemExit(2)
-    r = BrainClient(sys.argv[1]).ask(" ".join(sys.argv[2:]))
+    r = HephaestusClient(sys.argv[1]).ask(" ".join(sys.argv[2:]))
     print(r["answer"])
     for s in r["sources"]:
         print(f"[{s['n']}] {s['title']} -> {s['ref']}")
