@@ -1,5 +1,5 @@
 {
-  "name": "leverage",
+  "name": "saturn",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -7,7 +7,7 @@
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "desktop": "bash scripts/leverage-desktop.sh"
+    "desktop": "bash scripts/saturn-desktop.sh"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

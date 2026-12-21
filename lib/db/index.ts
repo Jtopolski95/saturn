@@ -1,16 +1,16 @@
 import { FileRepository } from "@/lib/db/file-repository"
-import type { LeverageRepository } from "@/lib/db/repository"
+import type { SaturnRepository } from "@/lib/db/repository"
 
 const globalForDb = globalThis as unknown as {
-  leverageRepository?: LeverageRepository
+  saturnRepository?: SaturnRepository
 }
 
-export function getRepository(): LeverageRepository {
-  const existing = globalForDb.leverageRepository
+export function getRepository(): SaturnRepository {
+  const existing = globalForDb.saturnRepository
   if (existing) return existing
   const created = new FileRepository()
-  globalForDb.leverageRepository = created
+  globalForDb.saturnRepository = created
   return created
 }
 
-export type { LeverageRepository } from "@/lib/db/repository"
+export type { SaturnRepository } from "@/lib/db/repository"

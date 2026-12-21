@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs"
 import path from "node:path"
 import { SCOUT_CANDIDATES, type ScoutCandidate } from "@/lib/agents/scout-catalog"
 import { getRepository } from "@/lib/db"
-import { extractJson, completeWithAnthropic, anthropicConfigured, anthropicModel } from "@/lib/llm"
+import { extractJson, researchWithClaude, anthropicConfigured, anthropicModel } from "@/lib/llm"
 import { expectedValue } from "@/lib/scoring"
 import { section12Violation } from "@/lib/section12"
 import type {
@@ -270,7 +270,7 @@ export async function runScout(): Promise<ScoutRunResult> {
   const existing = await repo.listOpportunities(profile.id)
   const prompt = await readScoutPrompt()
   const mode = anthropicConfigured() ? "anthropic" : "local"
-  const model = mode === "anthropic" ? anthropicModel() : null
+  const model = mode === "anthropic" ? `${anthropicModel()} + web search` : null
 
   let planned: PlannedInsert[] = []
   let discarded: Discarded[] = []
@@ -283,7 +283,8 @@ export async function runScout(): Promise<ScoutRunResult> {
         `Current user skills: ${profile.skills.join(", ") || "(none listed)"}`,
         `Current target niches: ${profile.target_niches.join(", ") || "(none listed)"}`,
         "",
-        "Find 6 to 8 concrete opportunities personalized to this user.",
+        "Use web search to find 6 to 8 concrete, current opportunities personalized to this user.",
+        "Put the page you found each one on in source_url.",
         "The server will re-rank by (estimated_revenue / estimated_hours) × confidence_score.",
         "Return strict JSON only, with this shape:",
         JSON.stringify(
@@ -308,7 +309,7 @@ export async function runScout(): Promise<ScoutRunResult> {
         "confidence_score is between 0 and 1. estimated_hours must be greater than 0.",
         "Do not include survey sites, reward apps, offer walls, microtask platforms, MLMs, scams, unclear offers, significant upfront payments, or banned automation.",
       ].join("\n")
-      const completion = await completeWithAnthropic(prompt, user)
+      const completion = await researchWithClaude(prompt, user, 6000, 8)
       const parsed = extractJson(completion.text)
       const plan = planFromModel(profile, existing, parsed)
       planned = plan.planned

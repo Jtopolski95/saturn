@@ -2,7 +2,7 @@ import { cookies } from "next/headers"
 import { getRepository } from "@/lib/db"
 import type { Profile } from "@/lib/types"
 
-export const SESSION_COOKIE = "leverage_session"
+export const SESSION_COOKIE = "saturn_session"
 
 export async function getSessionProfile(): Promise<Profile | null> {
   const jar = await cookies()

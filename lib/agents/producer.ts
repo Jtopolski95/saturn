@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs"
 import path from "node:path"
 import { buildLocalDeliverable } from "@/lib/agents/local-producer"
 import { getRepository } from "@/lib/db"
-import { anthropicConfigured, completeWithAnthropic, extractJson } from "@/lib/llm"
+import { completeDraft, draftingBrain, extractJson, type Brain } from "@/lib/llm"
 import { section12Violation } from "@/lib/section12"
 import type { JsonObject, WorkItem } from "@/lib/types"
 
@@ -46,7 +46,7 @@ async function readPrompt(): Promise<string> {
   return fs.readFile(path.join(process.cwd(), "prompts", "producer.txt"), "utf8")
 }
 
-async function fromModel(prompt: string, item: WorkItem, who: string): Promise<{
+async function fromModel(brain: Brain, prompt: string, item: WorkItem, who: string): Promise<{
   deliverable: string
   notes: string
   model: string
@@ -70,7 +70,7 @@ async function fromModel(prompt: string, item: WorkItem, who: string): Promise<{
     "Do not recommend, send, publish, or deliver to the client. This is a draft for the user to review.",
     "Do not add survey sites, reward apps, microtask platforms, MLMs, or banned automation.",
   ].join("\n")
-  const completion = await completeWithAnthropic(prompt, user, 8000)
+  const completion = await completeDraft(brain, prompt, user, brain === "hephaestus" ? 4000 : 8000)
   const record = asRecord(extractJson(completion.text))
   if (!record) throw new ProducerError("Producer JSON was not an object.", 502)
   const questions = Array.isArray(record.questions)
@@ -84,7 +84,7 @@ async function fromModel(prompt: string, item: WorkItem, who: string): Promise<{
 
 export interface ProducerRunResult {
   ok: true
-  mode: "local" | "anthropic"
+  mode: Brain
   model: string | null
   work_item: WorkItem
   message: string
@@ -110,7 +110,7 @@ export async function runProducer(workItemId: string): Promise<ProducerRunResult
   const client = clients.find((row) => row.id === item.client_id)
   const who = client ? `${client.name ?? "Client"} at ${client.company ?? "the company"}` : "No client on the item"
   const prompt = await readPrompt()
-  const mode = anthropicConfigured() ? "anthropic" : "local"
+  const mode: Brain = await draftingBrain()
   let deliverable = ""
   let notes = ""
   let model: string | null = null
@@ -121,8 +121,8 @@ export async function runProducer(workItemId: string): Promise<ProducerRunResult
 
   if (!failure) {
     try {
-      if (mode === "anthropic") {
-        const generated = await fromModel(prompt, item, who)
+      if (mode !== "local") {
+        const generated = await fromModel(mode, prompt, item, who)
         deliverable = generated.deliverable
         notes = generated.notes
         model = generated.model
@@ -163,7 +163,7 @@ export async function runProducer(workItemId: string): Promise<ProducerRunResult
       output: { summary: failure, error: failure, prompt_file: "prompts/producer.txt" },
       status: "failed",
     })
-    throw new ProducerError(failure, failure === blocked ? 422 : mode === "anthropic" ? 502 : 500)
+    throw new ProducerError(failure, failure === blocked ? 422 : mode === "local" ? 500 : 502)
   }
 
   const saved = await repo.saveProducerResult(item.id, {

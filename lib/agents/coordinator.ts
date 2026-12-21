@@ -4,7 +4,7 @@ import { draftOutreachForOpportunity } from "@/lib/agents/outreach"
 import { runProductCreator } from "@/lib/agents/product-creator"
 import { readStandingRules, ruleBlocksText, type StandingRuleEffect } from "@/lib/agents/standing-rules"
 import { getRepository } from "@/lib/db"
-import { anthropicConfigured, completeWithAnthropic } from "@/lib/llm"
+import { completeDraft, draftingBrain, type Brain } from "@/lib/llm"
 import { weeklySummaryText } from "@/lib/roi"
 import { expectedValue, rankByExpectedValue } from "@/lib/scoring"
 import { section12Violation } from "@/lib/section12"
@@ -38,7 +38,7 @@ export interface CoordinatorAction {
 
 export interface CoordinatorRunResult {
   ok: true
-  mode: "local" | "anthropic"
+  mode: Brain
   model: string | null
   auto_mode: boolean
   queue: QueueItem[]
@@ -69,9 +69,11 @@ async function readPrompt(): Promise<string> {
   return fs.readFile(path.join(process.cwd(), "prompts", "coordinator.txt"), "utf8")
 }
 
-async function modelNote(prompt: string, localSummary: string): Promise<{ text: string; model: string } | null> {
-  if (!anthropicConfigured()) return null
-  const completion = await completeWithAnthropic(
+async function modelNote(prompt: string, localSummary: string): Promise<{ text: string; model: string; brain: Brain } | null> {
+  const brain = await draftingBrain()
+  if (brain === "local") return null
+  const completion = await completeDraft(
+    brain,
     prompt,
     [
       "Write a short weekly note from this local summary.",
@@ -84,7 +86,7 @@ async function modelNote(prompt: string, localSummary: string): Promise<{ text: 
   const text = completion.text.trim()
   if (/\b(i published|i sent|i delivered|message sent|now live)\b/i.test(text)) return null
   if (section12Violation(text.length < 20 ? `${text} weekly note.` : text, 0)) return null
-  return { text, model: completion.model }
+  return { text, model: completion.model, brain }
 }
 
 export async function runCoordinator(): Promise<CoordinatorRunResult> {
@@ -218,12 +220,14 @@ export async function runCoordinator(): Promise<CoordinatorRunResult> {
   }
 
   let model: string | null = null
+  let brain: Brain = "local"
   let narrative = weekly
   const prompt = await readPrompt()
   try {
     const note = await modelNote(prompt, weekly)
     if (note) {
       model = note.model
+      brain = note.brain
       narrative = `${weekly} Model note: ${note.text}`
     }
   } catch {
@@ -252,7 +256,7 @@ export async function runCoordinator(): Promise<CoordinatorRunResult> {
     input: {
       prompt_file: "prompts/coordinator.txt",
       auto_mode: preferences.auto_mode,
-      mode: model ? "anthropic" : "local",
+      mode: brain,
       model,
     },
     output,
@@ -261,7 +265,7 @@ export async function runCoordinator(): Promise<CoordinatorRunResult> {
 
   return {
     ok: true,
-    mode: model ? "anthropic" : "local",
+    mode: brain,
     model,
     auto_mode: preferences.auto_mode,
     queue,

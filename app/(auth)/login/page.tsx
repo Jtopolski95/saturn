@@ -10,7 +10,7 @@ export default async function LoginPage() {
   return (
     <div className="grid min-h-screen md:grid-cols-2">
       <section className="hidden flex-col justify-between bg-[#1c1915] p-10 pb-20 text-[#f4efe6] md:flex">
-        <p className="font-display text-3xl">Leverage</p>
+        <p className="font-display text-3xl">Saturn</p>
         <div>
           <h2 className="max-w-md font-display text-5xl leading-[1.05] tracking-tight">
             Agents research. You decide.

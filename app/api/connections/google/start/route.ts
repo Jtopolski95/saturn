@@ -29,13 +29,13 @@ export async function GET(request: Request) {
   url.searchParams.set("prompt", "consent")
   url.searchParams.set("state", state)
   const response = NextResponse.redirect(url)
-  response.cookies.set("leverage_google_state", state, {
+  response.cookies.set("saturn_google_state", state, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
     maxAge: 600,
   })
-  response.cookies.set("leverage_google_redirect", redirectUri, {
+  response.cookies.set("saturn_google_redirect", redirectUri, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",

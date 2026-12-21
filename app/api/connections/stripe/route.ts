@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     await saveStripe(secretKey)
     return NextResponse.json({
       connections: await connectionSnapshot(),
-      note: "Stripe account linked. Leverage can read the account name. It does not create charges or payouts.",
+      note: "Stripe account linked. Saturn can read the account name. It does not create charges or payouts.",
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : "Stripe connection failed."

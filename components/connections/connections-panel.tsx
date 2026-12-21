@@ -59,13 +59,23 @@ export function ConnectionsPanel({
       {notice ? (
         <p className="rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">{notice}</p>
       ) : null}
+      <section className="space-y-2 rounded-xl bg-card p-5 ring-1 ring-foreground/10">
+        <h2 className="text-lg font-medium">Hephaestus (local brain)</h2>
+        <p className="text-sm leading-6 text-muted-foreground">
+          {connections.hephaestus.online
+            ? `Running at ${connections.hephaestus.url}. Every draft is written here, on this computer.`
+            : connections.hephaestus.key_found
+              ? `Not answering at ${connections.hephaestus.url}. Start it with Start-Hephaestus.ps1 or the Hephaestus icon. Until then, drafts go to Claude if it's connected, otherwise the built-in writers.`
+              : "No Saturn key found in your Hephaestus folder. Run Setup-Hephaestus.ps1, then reload this page."}
+        </p>
+      </section>
       <section className="space-y-3 rounded-xl bg-card p-5 ring-1 ring-foreground/10">
         <header>
-          <h2 className="text-lg font-medium">Claude</h2>
+          <h2 className="text-lg font-medium">Claude (web research)</h2>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">
             {connections.anthropic.configured
               ? `Connected via ${connections.anthropic.source === "environment" ? "the environment" : "a key saved on this machine"}. Model ${connections.anthropic.model}.`
-              : "Not connected. Agents keep using the local writers until a key checks out."}
+              : "Not connected. Without it, Scout and Outreach can't research the live web and use their built-in lists; Product Creator drafts without a market scan."}
           </p>
         </header>
         <div className="grid gap-3 sm:grid-cols-2">

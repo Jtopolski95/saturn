@@ -31,7 +31,7 @@ export function LoginPanel({
 
   return (
     <div className="mx-auto w-full max-w-md">
-      <p className="font-display text-4xl text-foreground md:hidden">Leverage</p>
+      <p className="font-display text-4xl text-foreground md:hidden">Saturn</p>
       <p className="text-xs font-medium tracking-[0.16em] text-muted-foreground uppercase">
         Local profile
       </p>

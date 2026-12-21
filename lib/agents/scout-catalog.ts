@@ -323,7 +323,7 @@ export const SCOUT_CANDIDATES: ScoutCandidate[] = [
     slug: "reject-autosend",
     title: "LinkedIn auto-send bot for 200 connection notes a day",
     description:
-      "A DM blast tool that auto-sends outreach. That is banned automation and a terms-of-service violation. Outreach in Leverage stays a draft.",
+      "A DM blast tool that auto-sends outreach. That is banned automation and a terms-of-service violation. Outreach in Saturn stays a draft.",
     source_url: null,
     source_label: "Rejected fixture",
     type: "other",

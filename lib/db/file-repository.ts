@@ -4,7 +4,7 @@ import path from "node:path"
 import { defaultPreferences } from "@/lib/agents/roster"
 import { createSeed } from "@/lib/db/seed"
 import type {
-  LeverageRepository,
+  SaturnRepository,
   OutreachInsert,
   PreferencesPatch,
   ProfilePatch,
@@ -51,7 +51,7 @@ function hydratePreferences(value: DatabaseSnapshot["preferences"] | undefined) 
  * JSON file store. Tables match the spec schema so a SQL repository can
  * replace this class without changing routes or pages.
  */
-export class FileRepository implements LeverageRepository {
+export class FileRepository implements SaturnRepository {
   private queue: Promise<void> = Promise.resolve()
   private cache: DatabaseSnapshot | null = null
 
@@ -70,7 +70,7 @@ export class FileRepository implements LeverageRepository {
       const raw = await fs.readFile(DB_PATH, "utf8")
       const parsed = JSON.parse(raw) as DatabaseSnapshot
       if (!parsed.profiles?.length) {
-        throw new Error("Leverage store has no profile")
+        throw new Error("Saturn store has no profile")
       }
       parsed.preferences = hydratePreferences(parsed.preferences)
       this.cache = parsed
@@ -99,7 +99,7 @@ export class FileRepository implements LeverageRepository {
     return this.lock(async () => {
       const db = await this.load()
       const profile = db.profiles[0]
-      if (!profile) throw new Error("Leverage store has no profile")
+      if (!profile) throw new Error("Saturn store has no profile")
       return clone(profile)
     })
   }

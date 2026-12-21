@@ -1,6 +1,6 @@
-# Launch Leverage from PowerShell on Windows.
-# From this folder:  powershell -ExecutionPolicy Bypass -File .\Start-Leverage.ps1
-# The Mac file Start Leverage.command is unchanged.
+# Launch Saturn from PowerShell on Windows.
+# From this folder:  powershell -ExecutionPolicy Bypass -File .\Start-Saturn.ps1
+# The Mac file Start Saturn.command is unchanged.
 
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -49,7 +49,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'data'))) {
 }
 
 if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'node_modules\next'))) {
-  Write-Host 'Installing Leverage. The first run takes a minute.'
+  Write-Host 'Installing Saturn. The first run takes a minute.'
   npm install
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
@@ -58,7 +58,7 @@ $port = $null
 foreach ($candidate in 3000, 3210) {
   $url = "http://127.0.0.1:$candidate"
   if (Test-LoginReady $url) {
-    Write-Host "Leverage is already running at $url"
+    Write-Host "Saturn is already running at $url"
     Start-Process $url
     exit 0
   }
@@ -76,7 +76,7 @@ if (-not $port) {
 }
 
 $url = "http://127.0.0.1:$port"
-Write-Host "Starting Leverage at $url"
+Write-Host "Starting Saturn at $url"
 
 $npmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
 if (-not $npmCmd) { $npmCmd = Get-Command npm }
@@ -95,7 +95,7 @@ for ($i = 0; $i -lt 40; $i++) {
 }
 
 if (-not $ready) {
-  Write-Host 'Leverage did not start. The last lines of data\dev.log:'
+  Write-Host 'Saturn did not start. The last lines of data\dev.log:'
   foreach ($path in @($stdoutLog, $stderrLog)) {
     if (Test-Path -LiteralPath $path) {
       Get-Content -LiteralPath $path -Tail 40
@@ -105,4 +105,4 @@ if (-not $ready) {
 }
 
 Start-Process $url
-Write-Host "Leverage is at $url"
+Write-Host "Saturn is at $url"

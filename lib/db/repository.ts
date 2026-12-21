@@ -73,9 +73,9 @@ export type OutreachMutation = OutreachActionResult | { error: string; http: 409
 /**
  * Storage seam. Callers depend on this interface, not on JSON or SQL.
  * Replace FileRepository with a Postgres implementation that uses the same
- * table shapes from the Leverage spec.
+ * table shapes from the Saturn spec.
  */
-export interface LeverageRepository {
+export interface SaturnRepository {
   getPrimaryProfile(): Promise<Profile>
   updateProfile(id: string, patch: ProfilePatch): Promise<Profile>
   listOpportunities(userId: string): Promise<Opportunity[]>

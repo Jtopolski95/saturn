@@ -1,6 +1,12 @@
+import { hephaestusConfigured, hephaestusOnline, hephaestusUrl } from "@/lib/llm"
 import { anthropicKeyFromEnv, anthropicModelName, readSecrets, updateSecrets } from "@/lib/secrets"
 
 export interface ConnectionSnapshot {
+  hephaestus: {
+    key_found: boolean
+    online: boolean
+    url: string
+  }
   anthropic: {
     configured: boolean
     source: "environment" | "saved" | "none"
@@ -30,6 +36,11 @@ export async function connectionSnapshot(): Promise<ConnectionSnapshot> {
   const envKey = Boolean(anthropicKeyFromEnv())
   const savedKey = Boolean(secrets.anthropic_api_key?.trim())
   return {
+    hephaestus: {
+      key_found: hephaestusConfigured(),
+      online: await hephaestusOnline(),
+      url: hephaestusUrl(),
+    },
     anthropic: {
       configured: envKey || savedKey,
       source: envKey ? "environment" : savedKey ? "saved" : "none",

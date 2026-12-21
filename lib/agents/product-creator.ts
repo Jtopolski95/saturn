@@ -2,7 +2,14 @@ import { promises as fs } from "node:fs"
 import path from "node:path"
 import { buildLocalProduct, type LocalProductDraft } from "@/lib/agents/local-product"
 import { getRepository } from "@/lib/db"
-import { anthropicConfigured, completeWithAnthropic, extractJson } from "@/lib/llm"
+import {
+  anthropicConfigured,
+  completeDraft,
+  draftingBrain,
+  extractJson,
+  researchWithClaude,
+  type Brain,
+} from "@/lib/llm"
 import { section12Violation } from "@/lib/section12"
 import { textField } from "@/lib/format"
 import type {
@@ -150,10 +157,32 @@ async function readPrompt(): Promise<string> {
   return fs.readFile(path.join(process.cwd(), "prompts", "product_creator.txt"), "utf8")
 }
 
+/** Claude with web search: what already sells in this space, at what price, and where the gap is. */
+async function marketScan(opportunity: Opportunity, profile: Profile): Promise<{ notes: string; model: string }> {
+  const system = [
+    "You research digital-product markets for a solo creator.",
+    "Use web search. Report only what you found on real pages, with each page's URL.",
+    "Never invent sales numbers. Plain text, under 300 words.",
+  ].join(" ")
+  const user = [
+    `Product idea: ${opportunity.title}`,
+    `Details: ${opportunity.description ?? ""}`,
+    `Creator's skills: ${profile.skills.join(", ") || "(none listed)"}`,
+    "",
+    "1. List 3 to 6 comparable products sold now: name, platform, price, and what buyers praise or complain about (URL each).",
+    "2. Name the gap a new product could fill.",
+    "3. Give a sensible price range, and say what it rests on.",
+  ].join("\n")
+  const research = await researchWithClaude(system, user, 4000, 5)
+  return { notes: research.text, model: research.model }
+}
+
 async function draftFromModel(
   prompt: string,
   opportunity: Opportunity,
   profile: Profile,
+  brain: Brain,
+  research: string | null,
 ): Promise<{ draft: LocalProductDraft; model: string }> {
   const user = [
     `Author name: ${profile.full_name ?? "the user"}`,
@@ -167,6 +196,10 @@ async function draftFromModel(
     `Estimated hours: ${opportunity.estimated_hours ?? "unknown"}`,
     `Capital required: ${opportunity.capital_required}`,
     `Next action already noted: ${textField(opportunity.raw_data, "action_plan") ?? "(none)"}`,
+    "",
+    research
+      ? `Market research from the live web (use it for positioning and price; don't copy anyone's product):\n${research}`
+      : "No live market research this run. Use what you know, and don't invent sales figures or competitors.",
     "",
     "Return strict JSON only:",
     JSON.stringify(
@@ -189,14 +222,15 @@ async function draftFromModel(
     "Do not include survey sites, reward apps, microtask platforms, MLMs, scams, significant upfront payments, or banned automation.",
     "Do not set a published status. This is a draft.",
   ].join("\n")
-  const completion = await completeWithAnthropic(prompt, user, 8000)
+  const completion = await completeDraft(brain, prompt, user, brain === "hephaestus" ? 4000 : 8000)
   return { draft: parseModelDraft(extractJson(completion.text)), model: completion.model }
 }
 
 export interface ProductCreatorResult {
   ok: true
-  mode: "local" | "anthropic"
+  mode: Brain
   model: string | null
+  research_model: string | null
   product: Product
   message: string
 }
@@ -214,7 +248,7 @@ export async function runProductCreator(opportunityId: string): Promise<ProductC
   }
 
   const prompt = await readPrompt()
-  const mode = anthropicConfigured() ? "anthropic" : "local"
+  const mode: Brain = await draftingBrain()
   const context = {
     text: opportunityBlob(opportunity),
     capitalRequired: opportunity.capital_required ?? 0,
@@ -239,17 +273,44 @@ export async function runProductCreator(opportunityId: string): Promise<ProductC
   let draft: LocalProductDraft | null = null
   let model: string | null = null
   let failure: string | null = null
+  let research: string | null = null
+  let researchModel: string | null = null
+  let researchNote: string | null = null
+  let fallbackNote: string | null = null
+
+  // Research needs the web, so it goes to Claude when a key is set. Drafting stays with Hephaestus.
+  if (mode !== "local" && anthropicConfigured()) {
+    try {
+      const scan = await marketScan(opportunity, profile)
+      research = scan.notes
+      researchModel = scan.model
+    } catch (error) {
+      researchNote = `Market research skipped: ${error instanceof Error ? error.message : "Claude failed"}.`
+    }
+  }
+
   try {
-    if (mode === "anthropic") {
-      const generated = await draftFromModel(prompt, opportunity, profile)
-      draft = generated.draft
-      model = generated.model
+    if (mode !== "local") {
+      try {
+        const generated = await draftFromModel(prompt, opportunity, profile, mode, research)
+        const invalid = validateProductDraft(generated.draft, context)
+        if (invalid) throw new ProductCreatorError(invalid, 502)
+        draft = generated.draft
+        model = generated.model
+      } catch (error) {
+        // A small local model sometimes misses the shape. Keep the run useful: fall back to the
+        // built-in writer, and say so in the result.
+        const reason = error instanceof Error ? error.message : "model draft failed"
+        fallbackNote = `The ${mode === "hephaestus" ? "Hephaestus" : "Claude"} draft didn't pass the checks (${reason}); this is the built-in draft instead.`
+        draft = buildLocalProduct(opportunity, profile)
+        model = null
+      }
     } else {
       draft = buildLocalProduct(opportunity, profile)
     }
     const invalid = draft ? validateProductDraft(draft, context) : "Empty draft."
     if (invalid) {
-      throw new ProductCreatorError(invalid, mode === "anthropic" ? 502 : 500)
+      throw new ProductCreatorError(invalid, 500)
     }
   } catch (error) {
     failure = error instanceof ProductCreatorError
@@ -277,7 +338,7 @@ export async function runProductCreator(opportunityId: string): Promise<ProductC
       },
       status: "failed",
     })
-    throw new ProductCreatorError(failure || "Product Creator failed", mode === "anthropic" ? 502 : 500)
+    throw new ProductCreatorError(failure || "Product Creator failed", mode === "local" ? 500 : 502)
   }
 
   const product = await repo.insertProduct({
@@ -292,11 +353,21 @@ export async function runProductCreator(opportunityId: string): Promise<ProductC
     launch_checklist: draft.launch_checklist,
   })
 
-  const message = `Draft saved: ${product.title}. It is not published.`
+  const message = [
+    `Draft saved: ${product.title}. It is not published.`,
+    model ? `Written by ${model}.` : "Written by the built-in writer.",
+    researchModel ? "Researched on the live web by Claude." : "",
+    researchNote ?? "",
+    fallbackNote ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ")
   const output: JsonObject = {
     summary: message,
     mode,
     model,
+    research_model: researchModel,
+    research_notes: research,
     product_id: product.id,
     title: product.title,
     price: product.price,
@@ -320,5 +391,5 @@ export async function runProductCreator(opportunityId: string): Promise<ProductC
     status: "completed",
   })
 
-  return { ok: true, mode, model, product, message }
+  return { ok: true, mode, model, research_model: researchModel, product, message }
 }

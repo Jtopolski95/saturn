@@ -2,7 +2,14 @@ import { promises as fs } from "node:fs"
 import path from "node:path"
 import { OUTREACH_CANDIDATES, type OutreachCandidate } from "@/lib/agents/outreach-catalog"
 import { getRepository } from "@/lib/db"
-import { anthropicConfigured, completeWithAnthropic, extractJson } from "@/lib/llm"
+import {
+  anthropicConfigured,
+  completeDraft,
+  draftingBrain,
+  extractJson,
+  researchWithClaude,
+  type Brain,
+} from "@/lib/llm"
 import { section12Violation } from "@/lib/section12"
 import { textField } from "@/lib/format"
 import type {
@@ -42,9 +49,11 @@ export interface OutreachDraft {
   body: string
 }
 
+export type OutreachMode = "local" | "anthropic" | "claude+hephaestus"
+
 export interface OutreachRunResult {
   ok: true
-  mode: "local" | "anthropic"
+  mode: OutreachMode
   model: string | null
   limit: number
   capped: boolean
@@ -265,36 +274,79 @@ async function readPrompt(): Promise<string> {
   return fs.readFile(path.join(process.cwd(), "prompts", "outreach.txt"), "utf8")
 }
 
-async function draftFromModel(
+/** Claude with web search finds real prospects. With `withMessages`, it also writes the drafts. */
+async function researchProspects(
   prompt: string,
   profile: Profile,
   clients: Client[],
   limit: number,
+  withMessages: boolean,
 ): Promise<{ drafts: OutreachDraft[]; model: string }> {
   const existing = clients
     .map((client) => `${client.name ?? ""} at ${client.company ?? "unknown"}`)
     .join("\n")
+  const shape: Record<string, unknown> = {
+    name: "First Last",
+    company: "Specific company",
+    email: null,
+    linkedin_url: null,
+    source: "the public page's URL and the date you read it",
+    research: "one concrete fact from that page",
+    channel: "email | linkedin | twitter",
+  }
+  if (withMessages) {
+    shape.subject = "a subject that only fits this prospect"
+    shape.body = "a short message that cites the fact. The author sends it. You do not."
+    shape.follow_up = "the next draft if they do not answer, which the author also sends"
+  }
   const user = [
     `Author name: ${authorName(profile)}`,
     `Skills: ${profile.skills.join(", ") || "(none listed)"}`,
     `Niches: ${profile.target_niches.join(", ") || "(none listed)"}`,
     "",
-    `Write ${limit} new prospects. Public sources only. One short draft each.`,
+    `Find ${limit} new prospects with web search. Real people and companies on public pages only.`,
+    withMessages ? "Write one short draft each." : "Do not write messages. Another writer drafts them from your research.",
     "Do not repeat anyone already in the pipeline:",
     existing || "(none)",
     "",
     "Return strict JSON only:",
+    JSON.stringify({ prospects: [shape] }, null, 2),
+    "Never include a sent status. These are drafts.",
+    "No survey sites, reward apps, microtask platforms, MLMs, upfront-payment offers, or banned automation.",
+    "No generic template language.",
+  ].join("\n")
+  const research = await researchWithClaude(prompt, user, 8000, Math.min(10, limit + 3))
+  return { drafts: parseModelProspects(extractJson(research.text)), model: research.model }
+}
+
+/** Hephaestus (or Claude, as a fallback) writes each message from the researched facts. */
+async function writeMessages(
+  brain: Brain,
+  prompt: string,
+  profile: Profile,
+  drafts: OutreachDraft[],
+): Promise<{ drafts: OutreachDraft[]; model: string }> {
+  const list = drafts.map((draft, index) => ({
+    index,
+    name: draft.name,
+    company: draft.company,
+    channel: draft.channel,
+    research_notes: draft.notes,
+  }))
+  const user = [
+    `Author name: ${authorName(profile)}`,
+    `Skills: ${profile.skills.join(", ") || "(none listed)"}`,
+    "",
+    "The research is done. Write one short, value-first draft per prospect below.",
+    "Each message must cite that prospect's researched fact. Invent nothing beyond the notes.",
+    JSON.stringify(list, null, 2),
+    "",
+    "Return strict JSON only:",
     JSON.stringify(
       {
-        prospects: [
+        drafts: [
           {
-            name: "First Last",
-            company: "Specific company",
-            email: null,
-            linkedin_url: null,
-            source: "the public page and the date you read it",
-            research: "one concrete fact from that page",
-            channel: "email | linkedin | twitter",
+            index: 0,
             subject: "a subject that only fits this prospect",
             body: "a short message that cites the fact. The author sends it. You do not.",
             follow_up: "the next draft if they do not answer, which the author also sends",
@@ -304,12 +356,27 @@ async function draftFromModel(
       null,
       2,
     ),
-    "Never include a sent status. These are drafts.",
-    "No survey sites, reward apps, microtask platforms, MLMs, upfront-payment offers, or banned automation.",
-    "No generic template language.",
+    "Never say a message was sent. No generic template language.",
   ].join("\n")
-  const completion = await completeWithAnthropic(prompt, user, 8000)
-  return { drafts: parseModelProspects(extractJson(completion.text)), model: completion.model }
+  const completion = await completeDraft(brain, prompt, user, 3000)
+  const record = asRecord(extractJson(completion.text))
+  const rows = Array.isArray(record?.drafts) ? record.drafts : []
+  const byIndex = new Map<number, Record<string, unknown>>()
+  for (const row of rows) {
+    const item = asRecord(row)
+    if (item && typeof item.index === "number") byIndex.set(item.index, item)
+  }
+  const written = drafts.map((draft, index) => {
+    const item = byIndex.get(index)
+    const follow = asString(item?.follow_up)
+    return {
+      ...draft,
+      subject: asString(item?.subject),
+      body: asString(item?.body),
+      notes: follow ? `${draft.notes}\nFollow-up, which you send yourself: ${follow}` : draft.notes,
+    }
+  })
+  return { drafts: written, model: completion.model }
 }
 
 function summarize(
@@ -334,7 +401,14 @@ export async function runOutreach(limitInput?: unknown): Promise<OutreachRunResu
   const profile = await repo.getPrimaryProfile()
   const clients = await repo.listClients(profile.id)
   const prompt = await readPrompt()
-  const mode = anthropicConfigured() ? "anthropic" : "local"
+  const writer = await draftingBrain()
+  // Finding real people needs the web, so it needs Claude. Hephaestus never invents prospects.
+  const mode: OutreachMode = anthropicConfigured()
+    ? writer === "hephaestus"
+      ? "claude+hephaestus"
+      : "anthropic"
+    : "local"
+  let note: string | null = null
 
   let drafts: OutreachDraft[] = []
   let discarded: { company: string; reason: string }[] = []
@@ -343,9 +417,19 @@ export async function runOutreach(limitInput?: unknown): Promise<OutreachRunResu
   let failure: string | null = null
 
   try {
-    if (mode === "anthropic") {
-      const generated = await draftFromModel(prompt, profile, clients, limit)
+    if (mode !== "local") {
+      let generated = await researchProspects(prompt, profile, clients, limit, mode === "anthropic")
       model = generated.model
+      if (mode === "claude+hephaestus") {
+        try {
+          generated = await writeMessages("hephaestus", prompt, profile, generated.drafts)
+          model = `research: ${model}; drafts: ${generated.model}`
+        } catch (error) {
+          note = `Hephaestus couldn't write the drafts (${error instanceof Error ? error.message : "failed"}), so Claude wrote them.`
+          generated = await writeMessages("anthropic", prompt, profile, generated.drafts)
+          model = `research and drafts: ${model}`
+        }
+      }
       const known = knownKeys(clients)
       const seen = new Set<string>()
       for (const draft of generated.drafts) {
@@ -364,6 +448,7 @@ export async function runOutreach(limitInput?: unknown): Promise<OutreachRunResu
         drafts.push(draft)
       }
     } else {
+      note = "Connect Claude in Connections so Outreach can find real prospects on the web. These come from the built-in public-source list."
       const planned = planLocal(profile, clients, limit)
       drafts = planned.drafts
       discarded = planned.discarded
@@ -389,7 +474,7 @@ export async function runOutreach(limitInput?: unknown): Promise<OutreachRunResu
       output: { summary: message, error: message, prompt_file: "prompts/outreach.txt" },
       status: "failed",
     })
-    throw new OutreachError(message, mode === "anthropic" ? 502 : 500)
+    throw new OutreachError(message, mode === "local" ? 500 : 502)
   }
 
   const created = await repo.insertOutreachBatch(
@@ -406,7 +491,7 @@ export async function runOutreach(limitInput?: unknown): Promise<OutreachRunResu
     })),
   )
 
-  const message = summarize(created.length, discarded.length, skipped, capped)
+  const message = [summarize(created.length, discarded.length, skipped, capped), note].filter(Boolean).join(" ")
   const output: JsonObject = {
     summary: message,
     mode,

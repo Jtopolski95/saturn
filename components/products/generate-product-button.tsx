@@ -12,6 +12,9 @@ export function GenerateProductButton({ opportunityId }: { opportunityId: string
 
   async function generate() {
     setPending(true)
+    toast.message("Saturn is writing the product draft.", {
+      description: "On this computer's local brain that takes a few minutes. You can keep working.",
+    })
     try {
       const response = await fetch("/api/agents/product-creator/run", {
         method: "POST",

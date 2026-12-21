@@ -52,7 +52,7 @@ function Wordmark() {
       <span className="grid size-8 place-items-center rounded-md bg-[#efe7d6] font-display text-lg text-[#1c1915]">
         L
       </span>
-      <span className="font-display text-2xl tracking-tight text-[#f4efe6]">Leverage</span>
+      <span className="font-display text-2xl tracking-tight text-[#f4efe6]">Saturn</span>
     </Link>
   )
 }
@@ -189,7 +189,7 @@ export function AppShell({
             </SheetContent>
           </Sheet>
           <div className="min-w-0">
-            <p className="font-display text-xl leading-none text-foreground">Leverage</p>
+            <p className="font-display text-xl leading-none text-foreground">Saturn</p>
             <p className="truncate text-xs text-muted-foreground">{page?.label}</p>
           </div>
           <span className="ml-auto grid size-9 place-items-center rounded-full bg-[#1c1915] text-xs font-semibold text-[#efe7d6]">

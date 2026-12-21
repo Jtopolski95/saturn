@@ -23,8 +23,8 @@ const display = Instrument_Serif({
 
 export const metadata: Metadata = {
   title: {
-    default: "Leverage",
-    template: "%s · Leverage",
+    default: "Saturn",
+    template: "%s · Saturn",
   },
   description:
     "A personal desk for ranked opportunities, pipeline, work, and an internal ledger.",

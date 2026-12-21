@@ -7,7 +7,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.next()
   }
 
-  const session = request.cookies.get("leverage_session")?.value
+  const session = request.cookies.get("saturn_session")?.value
   if (session === "active") return NextResponse.next()
 
   if (pathname.startsWith("/api/")) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens Leverage as its own desktop window on this machine.
+# Opens Saturn as its own desktop window on this machine.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -7,7 +7,7 @@ cd "$ROOT"
 
 # A second click raises the window that is already open.
 if command -v xdotool >/dev/null 2>&1; then
-  existing="$(xdotool search --class leverage 2>/dev/null | head -n 1 || true)"
+  existing="$(xdotool search --class saturn 2>/dev/null | head -n 1 || true)"
   if [[ -n "${existing}" ]]; then
     xdotool windowactivate "$existing" >/dev/null 2>&1 || true
     exit 0
@@ -15,7 +15,7 @@ if command -v xdotool >/dev/null 2>&1; then
 fi
 
 if ! curl -sf -o /dev/null --max-time 2 http://127.0.0.1:3000/login; then
-  SESSION="leverage-dev"
+  SESSION="saturn-dev"
   if ! tmux -f /exec-daemon/tmux.portal.conf has-session -t "=$SESSION" 2>/dev/null; then
     tmux -f /exec-daemon/tmux.portal.conf new-session -d -s "$SESSION" -c "$ROOT" -- "${SHELL:-bash}" -l
   fi
@@ -29,9 +29,9 @@ if ! curl -sf -o /dev/null --max-time 2 http://127.0.0.1:3000/login; then
 fi
 
 exec /usr/local/bin/google-chrome \
-  --class=leverage \
+  --class=saturn \
   --app=http://127.0.0.1:3000/tools \
-  --user-data-dir="${HOME}/.config/leverage-desktop" \
+  --user-data-dir="${HOME}/.config/saturn-desktop" \
   --no-first-run \
   --no-default-browser-check \
   --disable-default-apps \

@@ -1,12 +1,12 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Leverage
+Name=Saturn
 GenericName=Personal desk
 Comment=Tools, results, drafts, and the ledger on this machine
-Exec=/agent/leverage/scripts/leverage-desktop.sh
-Icon=/agent/leverage/desktop/leverage.png
+Exec=/agent/saturn/scripts/saturn-desktop.sh
+Icon=/agent/saturn/desktop/saturn.png
 Terminal=false
 Categories=Office;
-StartupWMClass=leverage
+StartupWMClass=saturn
 StartupNotify=true

@@ -40,7 +40,7 @@ export function textField(raw: JsonObject | null, key: string): string | null {
 }
 
 export function initials(name: string | null | undefined): string {
-  const parts = (name ?? "Leverage").trim().split(/\s+/).slice(0, 2)
+  const parts = (name ?? "Saturn").trim().split(/\s+/).slice(0, 2)
   return parts.map((part) => part[0]?.toUpperCase() ?? "").join("") || "L"
 }
 
